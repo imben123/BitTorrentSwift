@@ -24,7 +24,7 @@ extension Array where Element: Equatable {
 
 class TorrentMetaInfoTests: XCTestCase {
 
-    let filePieceLength = 16384
+    let filePieceLength = 116 // 117 bytes (single file) and 231 bytes (two files) both need 2 pieces
     let singleFilePiece = Data(bytes: [0x3f, 0x3f, 0x11, 0x09, 0x64, 0x07, 0x00, 0x3f, 0x42, 0x35,
                                        0x3f, 0x3f, 0x59, 0x2e, 0x23, 0x13, 0x3f, 0x18, 0x23, 0x3e])
     let torrentName = "Torrent Name"
@@ -346,5 +346,110 @@ class TorrentMetaInfoTests: XCTestCase {
     
     func test_missingNamedTorrentReturnsNil() {
         XCTAssertNil(TorrentMetaInfo(named: "DoesNotExist"))
+    }
+    
+    // MARK: - Piece lengths
+    
+    private func infoDictionary(name: Any = Data("name".utf8),
+                                pieceLength: Int = 100,
+                                numberOfPieces: Int,
+                                length: Int) -> [String: AnyObject] {
+        return [
+            "name": name as AnyObject,
+            "piece length": pieceLength as AnyObject,
+            "pieces": Data(repeating: 0, count: 20 * numberOfPieces) as AnyObject,
+            "length": length as AnyObject,
+        ]
+    }
+    
+    func test_lastPieceIsFullWhenLengthIsExactMultipleOfPieceLength() {
+        let info = TorrentInfoDictionary(infoDictionary(numberOfPieces: 2, length: 200))!
+        XCTAssertEqual(info.lengthOfPiece(at: 0), 100)
+        XCTAssertEqual(info.lengthOfPiece(at: 1), 100)
+    }
+    
+    func test_lastPieceHoldsRemainder() {
+        let info = TorrentInfoDictionary(infoDictionary(numberOfPieces: 2, length: 150))!
+        XCTAssertEqual(info.lengthOfPiece(at: 0), 100)
+        XCTAssertEqual(info.lengthOfPiece(at: 1), 50)
+    }
+    
+    func test_wrongNumberOfPiecesIsRejected() {
+        XCTAssertNil(TorrentInfoDictionary(infoDictionary(numberOfPieces: 1, length: 150)))
+        XCTAssertNil(TorrentInfoDictionary(infoDictionary(numberOfPieces: 3, length: 150)))
+    }
+    
+    func test_zeroPieceLengthIsRejected() {
+        XCTAssertNil(TorrentInfoDictionary(infoDictionary(pieceLength: 0, numberOfPieces: 1, length: 150)))
+    }
+    
+    // MARK: - UTF-8 names
+    
+    private func multiFileInfo(name: Data = Data("Album".utf8),
+                               paths: [[Data]],
+                               extra: [String: AnyObject] = [:]) -> TorrentInfoDictionary? {
+        var dictionary: [String: AnyObject] = [
+            "name": name as AnyObject,
+            "piece length": 100 as AnyObject,
+            "pieces": Data(repeating: 0, count: 20) as AnyObject,
+            "files": paths.map { ["length": 10 as AnyObject, "path": $0 as AnyObject] } as AnyObject,
+        ]
+        dictionary.merge(extra) { _, new in new }
+        return TorrentInfoDictionary(dictionary)
+    }
+    
+    func test_utf8NamesAndPathsAreDecoded() {
+        let info = multiFileInfo(name: Data("Café ☕️".utf8),
+                                 paths: [[Data("Mūsic".utf8), Data("日本.mp3".utf8)]])
+        XCTAssertEqual(info?.name, "Café ☕️")
+        XCTAssertEqual(info?.files.first?.path, "Mūsic/日本.mp3")
+    }
+    
+    func test_utf8KeysArePreferred() {
+        let info = multiFileInfo(name: Data("legacy".utf8),
+                                 paths: [[Data("legacy.txt".utf8)]],
+                                 extra: ["name.utf-8": Data("Größe".utf8) as AnyObject])
+        XCTAssertEqual(info?.name, "Größe")
+        
+        let file = TorrentFileInfo(dictionary: [
+            "length": 1 as AnyObject,
+            "path": [Data("legacy.txt".utf8)] as AnyObject,
+            "path.utf-8": [Data("Größe.txt".utf8)] as AnyObject,
+            ])
+        XCTAssertEqual(file?.path, "Größe.txt")
+    }
+    
+    func test_invalidUTF8NameIsRejected() {
+        XCTAssertNil(multiFileInfo(name: Data([0x66, 0xFF, 0xFE]), paths: [[Data("a".utf8)]]))
+    }
+    
+    // MARK: - Unsafe paths
+    
+    func test_pathsThatCouldEscapeTheDownloadFolderAreRejected() {
+        let unsafePaths: [[String]] = [
+            ["..", "evil.sh"],
+            ["folder", ".."],
+            ["."],
+            ["a/../../b"],
+            ["/etc/passwd"],
+            [""],
+            ["nul\0byte"],
+            [],
+        ]
+        for path in unsafePaths {
+            XCTAssertNil(multiFileInfo(paths: [path.map { Data($0.utf8) }]), "Accepted unsafe path \(path)")
+        }
+    }
+    
+    func test_unsafeTorrentNameIsRejected() {
+        for name in ["..", ".", "", "a/b"] {
+            XCTAssertNil(multiFileInfo(name: Data(name.utf8), paths: [[Data("a".utf8)]]),
+                         "Accepted unsafe name \(name)")
+        }
+    }
+    
+    func test_namesWithDotsAreStillAllowed() {
+        let info = multiFileInfo(name: Data("v1.0...final".utf8), paths: [[Data(".hidden".utf8)]])
+        XCTAssertEqual(info?.files.first?.path, ".hidden")
     }
 }

@@ -21,17 +21,50 @@ public class TorrentFileInfo {
     
     convenience init?(dictionary: [ String : AnyObject ]) {
         
-        guard let length = dictionary["length"] as? Int,
-            let pathData = dictionary["path"] as? [Data],
-            let pathComponents = pathData.map(String.init(asciiData:)) as? [String] else {
+        // Some clients add "path.utf-8" alongside a legacy-encoded "path"
+        let pathData = (dictionary["path.utf-8"] as? [Data]) ?? (dictionary["path"] as? [Data])
+        
+        guard let length = dictionary["length"] as? Int, length >= 0,
+            let pathData = pathData, !pathData.isEmpty else {
                 return nil
         }
         
-        let path = pathComponents.reduce("") { $0.count == 0 ? $1 : $0 + "/" + $1 }
+        var pathComponents: [String] = []
+        for componentData in pathData {
+            guard let component = String(utf8Data: componentData),
+                TorrentFileInfo.isSafePathComponent(component) else {
+                    return nil
+            }
+            pathComponents.append(component)
+        }
+        
+        let path = pathComponents.joined(separator: "/")
         
         let md5sumData = dictionary["md5sum"] as? Data
         let md5sum = String(asciiData: md5sumData)
         
         self.init(path: path, length: length, md5sum: md5sum)
+    }
+}
+
+extension TorrentFileInfo {
+    
+    /// Whether a name from a torrent file can be used as a single file or folder name
+    /// without escaping the download directory.
+    static func isSafePathComponent(_ component: String) -> Bool {
+        return !component.isEmpty
+            && component != "."
+            && component != ".."
+            && !component.contains("/")
+            && !component.contains("\0")
+    }
+}
+
+extension String {
+    
+    /// Decodes UTF-8 text from a torrent file. ASCII is a subset of UTF-8.
+    init?(utf8Data data: Data?) {
+        guard let data = data else { return nil }
+        self.init(data: data, encoding: .utf8)
     }
 }

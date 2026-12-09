@@ -37,7 +37,7 @@ public class TorrentMetaInfo {
         }
         
         if let announceData = decodedMetainfo["announce"],
-            let announceString = String(asciiData: announceData as? Data),
+            let announceString = String(utf8Data: announceData as? Data),
             let announceURL = URL(string: announceString) {
             self.announce = announceURL
         } else {
@@ -60,13 +60,13 @@ public class TorrentMetaInfo {
             self.creationDate = nil
         }
         
-        if let commentString = String(asciiData: decodedMetainfo["comment"] as? Data) {
+        if let commentString = String(utf8Data: decodedMetainfo["comment"] as? Data) {
             self.comment = commentString
         } else {
             self.comment = nil
         }
         
-        if let createdBy = String(asciiData: decodedMetainfo["created by"] as? Data) {
+        if let createdBy = String(utf8Data: decodedMetainfo["created by"] as? Data) {
             self.createdBy = createdBy
         } else {
             self.createdBy = nil
@@ -94,7 +94,7 @@ public class TorrentMetaInfo {
     }
     
     fileprivate class func urlFromAsciiData(_ asciiData: Data) -> URL? {
-        guard let result = String(asciiData: asciiData) else { return nil }
+        guard let result = String(utf8Data: asciiData) else { return nil }
         return URL(string: result)
     }
 }
@@ -110,13 +110,15 @@ public class TorrentInfoDictionary {
 
     init?(_ dictionary: [String : AnyObject]) {
         
-        if let nameData = dictionary["name"] as? Data, let name = String(asciiData: nameData) {
+        // Some clients add "name.utf-8" alongside a legacy-encoded "name"
+        let nameData = (dictionary["name.utf-8"] as? Data) ?? (dictionary["name"] as? Data)
+        if let name = String(utf8Data: nameData), TorrentFileInfo.isSafePathComponent(name) {
             self.name = name
         } else {
             return nil
         }
         
-        if let pieceLength = dictionary["piece length"] as? Int {
+        if let pieceLength = dictionary["piece length"] as? Int, pieceLength > 0 {
             self.pieceLength = pieceLength
         } else {
             return nil
@@ -135,6 +137,12 @@ public class TorrentInfoDictionary {
             return nil
         }
         
+        // There must be exactly enough pieces to cover every byte
+        let expectedNumberOfPieces = (length + pieceLength - 1) / pieceLength
+        guard pieces.count == expectedNumberOfPieces else {
+            return nil
+        }
+        
         if let isPrivate = dictionary["private"] as? Int {
             self.isPrivate = (isPrivate == 1)
         } else {
@@ -144,11 +152,13 @@ public class TorrentInfoDictionary {
     }
     
     func lengthOfPiece(at index: Int) -> Int {
-        if index == pieces.count-1 {
-            return length % pieceLength
-        } else {
+        guard index == pieces.count - 1 else {
             return pieceLength
         }
+        // The last piece holds whatever is left, which is a full piece if the
+        // total length is an exact multiple of the piece length
+        let remainder = length % pieceLength
+        return remainder == 0 ? pieceLength : remainder
     }
     
     fileprivate class func parseFilesAndLengthFromDictionary(_ dictionary: [String: AnyObject],
