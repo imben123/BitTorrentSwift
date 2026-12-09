@@ -6,6 +6,7 @@
 //  Copyright © 2017 Ben Davis. All rights reserved.
 //
 
+import Foundation
 import BitTorrent
 
 enum TorrentInfoRowData: Int {

@@ -1,0 +1,15 @@
+{
+  "originHash" : "df9ce1e37d08e0a5403f78052da35580b92b077b74916748112e6941c9c45bc1",
+  "pins" : [
+    {
+      "identity" : "cocoaasyncsocket",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/robbiehanson/CocoaAsyncSocket.git",
+      "state" : {
+        "revision" : "dbdc00669c1ced63b27c3c5f052ee4d28f10150c",
+        "version" : "7.6.5"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -44,14 +44,7 @@ class TorrentViewController: UIViewController {
         super.viewDidLayoutSubviews()
         tableView.frame = view.bounds
         if tableView.contentInset == .zero {
-            if #available(iOS 11, *) {
-                tableView.contentInset = view.safeAreaInsets
-            } else {
-                tableView.contentInset = UIEdgeInsetsMake(topLayoutGuide.length,
-                                                          0,
-                                                          bottomLayoutGuide.length,
-                                                          0)
-            }
+            tableView.contentInset = view.safeAreaInsets
             tableView.contentOffset = .zero
         }
     }

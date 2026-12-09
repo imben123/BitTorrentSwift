@@ -2,36 +2,49 @@
 //  AppDelegate.swift
 //  BitTorrentExample
 //
-//  Created by Ben Davis on 27/06/2017.
-//  Copyright © 2017 Ben Davis. All rights reserved.
+//  Created by Ben Davis on 02/01/2016.
+//  Copyright © 2016 Ben Davis. All rights reserved.
 //
 
 import UIKit
 import BitTorrent
 
-@UIApplicationMain
+@main
 class AppDelegate: UIResponder, UIApplicationDelegate {
+    
+    private(set) lazy var torrentClient: TorrentClient = {
+        guard let metaInfo = TorrentMetaInfo(named: "TestText") else {
+            fatalError("TestText.torrent is missing from the app bundle")
+        }
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let pathRoot = documents.appendingPathComponent("Torrent Downloads").path
+        print(pathRoot)
+        return TorrentClient(metaInfo: metaInfo, rootDirectory: pathRoot)
+    }()
+    
+    func application(_ application: UIApplication,
+                     configurationForConnecting connectingSceneSession: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
+    }
+}
+
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     
     var window: UIWindow?
     
-    var torrentClient: TorrentClient!
-    
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplicationLaunchOptionsKey: Any]?) -> Bool {
+    func scene(_ scene: UIScene,
+               willConnectTo session: UISceneSession,
+               options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene,
+            let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
         
-        let metaInfo = TorrentMetaInfo(named: "LancasterPics")!
-        var pathRoot = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)[0] as String
-        pathRoot = pathRoot + "/Torrent Downloads/"
-        
-        print(pathRoot)
-                
-        torrentClient = TorrentClient(metaInfo: metaInfo, rootDirectory: pathRoot)
-        
-        window = UIWindow(frame: UIScreen.main.bounds)
-        window!.rootViewController = TorrentViewController(torrentClient: torrentClient)
-        window!.backgroundColor = .white
-        window!.makeKeyAndVisible()
-        
-        return true
+        let window = UIWindow(windowScene: windowScene)
+        window.rootViewController = TorrentViewController(torrentClient: appDelegate.torrentClient)
+        window.backgroundColor = .systemBackground
+        window.makeKeyAndVisible()
+        self.window = window
     }
-    
 }

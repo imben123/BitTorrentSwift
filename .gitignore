@@ -1,3 +1,6 @@
-Pods
-BitTorrent.xcworkspace/xcuserdata/*
-BitTorrent.xcodeproj/xcuserdata/*
+.DS_Store
+.build/
+.swiftpm/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+DerivedData/
