@@ -19,9 +19,9 @@ class TorrentProgressManager {
         return fileManager.metaInfo
     }
     
-    convenience init(metaInfo: TorrentMetaInfo, rootDirectory: String) {
+    convenience init(metaInfo: TorrentMetaInfo, rootDirectory: String) throws {
         let downloadDirectory = rootDirectory + "/" + metaInfo.sensibleDownloadDirectoryName()
-        let fileManager = TorrentFileManager(metaInfo: metaInfo, rootDirectory: downloadDirectory)
+        let fileManager = try TorrentFileManager(metaInfo: metaInfo, rootDirectory: downloadDirectory)
         
         let bitFieldSize = metaInfo.info.pieces.count
         let progress: TorrentProgress
@@ -58,10 +58,35 @@ class TorrentProgressManager {
         return nil
     }
     
-    func setDownloadedPiece(_ piece: Data, pieceIndex: Int) {
+    /// Bytes of verified data we hold. The last piece may be shorter than the others.
+    var numberOfBytesDownloaded: Int {
+        var result = 0
+        for (index, isSet) in progress.bitField where isSet {
+            result += metaInfo.info.lengthOfPiece(at: index)
+        }
+        return result
+    }
+    
+    var numberOfBytesRemaining: Int {
+        return metaInfo.info.length - numberOfBytesDownloaded
+    }
+    
+    /// Stores a downloaded piece if it matches the SHA-1 hash in the torrent's metainfo.
+    ///
+    /// - returns: `true` if the piece was valid and saved. If it was not, the piece is
+    ///   released so it can be downloaded again.
+    @discardableResult
+    func setDownloadedPiece(_ piece: Data, pieceIndex: Int) -> Bool {
+        guard pieceIndex >= 0,
+            pieceIndex < metaInfo.info.pieces.count,
+            piece.sha1() == metaInfo.info.pieces[pieceIndex] else {
+                progress.setLostPiece(pieceIndex)
+                return false
+        }
         progress.finishedDownloading(piece: pieceIndex)
         fileManager.setPiece(at: pieceIndex, data: piece)
         TorrentFileManager.saveProgressBitfield(progress.bitField, infoHash: metaInfo.infoHash)
+        return true
     }
     
     func setLostPiece(at index: Int) {

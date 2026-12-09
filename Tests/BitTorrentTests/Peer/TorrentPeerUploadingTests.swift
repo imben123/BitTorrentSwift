@@ -200,4 +200,44 @@ class TorrentPeerUploadingTests: XCTestCase {
         // Then
         XCTAssertEqual(communicator.sendPieceCallCount, 1)
     }
+    
+    func test_uploadedBytesCountedWhenBlockSent() {
+        
+        // Given
+        delegate.requestedPieceAtIndexResult = Data(repeating: 4, count: 20)
+        sut.peer(communicator, requestedPiece: 0, begin: 0, length: 10)
+        XCTAssertEqual(sut.uploadSpeedTracker.totalNumberOfBytes, 0)
+        
+        // When
+        communicator.sendPieceParameters?.completion?()
+        
+        // Then
+        XCTAssertEqual(sut.uploadSpeedTracker.totalNumberOfBytes, 10)
+    }
+    
+    // MARK: - Have
+    
+    private func completeHandshake() {
+        try! sut.connect(withHandshakeData: (clientId: clientId, bitField: BitField(size: 10)))
+        communicator.delegate?.peerConnected(communicator)
+        communicator.sendHandshakeParameters?.completion?()
+    }
+    
+    func test_haveSentAfterHandshake() {
+        completeHandshake()
+        sut.sendHave(pieceAtIndex: 3)
+        XCTAssertEqual(communicator.sendHavePieceIndexes, [3])
+    }
+    
+    func test_haveNotSentBeforeHandshake() {
+        sut.sendHave(pieceAtIndex: 3)
+        XCTAssertEqual(communicator.sendHavePieceIndexes, [])
+    }
+    
+    func test_haveNotSentForPieceThePeerAlreadyHas() {
+        completeHandshake()
+        sut.peer(communicator, hasPiece: 3)
+        sut.sendHave(pieceAtIndex: 3)
+        XCTAssertEqual(communicator.sendHavePieceIndexes, [])
+    }
 }

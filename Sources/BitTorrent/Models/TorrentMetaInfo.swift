@@ -23,11 +23,14 @@ public class TorrentMetaInfo {
     
     public init?(data: Data) {
         
-        let decodedMetainfo = try! BEncoder.decodeStringKeyedDictionary(data)
+        guard let decodedMetainfo = try? BEncoder.decodeStringKeyedDictionary(data) else {
+            return nil
+        }
         
         if let infoDictionary = decodedMetainfo["info"] as? [String: AnyObject],
-            let info = TorrentInfoDictionary(infoDictionary) {
-            self.infoHash = try! BEncoder.decodeDictionaryKeysOnly(data)["info"]!.sha1()
+            let info = TorrentInfoDictionary(infoDictionary),
+            let rawInfoDictionary = (try? BEncoder.decodeDictionaryKeysOnly(data))?["info"] {
+            self.infoHash = rawInfoDictionary.sha1()
             self.info = info
         } else {
             return nil

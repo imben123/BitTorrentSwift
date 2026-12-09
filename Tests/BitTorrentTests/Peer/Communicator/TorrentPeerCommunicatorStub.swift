@@ -63,6 +63,11 @@ class TorrentPeerCommunicatorStub: TorrentPeerCommunicator {
         sendPieceParameters = (index, begin, block, completion)
     }
     
+    var sendHavePieceIndexes: [Int] = []
+    override func sendHavePiece(at index: Int, _ completion: (() -> Void)?) {
+        sendHavePieceIndexes.append(index)
+    }
+    
     var sendUnchokeCalled = false
     override func sendUnchoke(_ completion: (() -> Void)?) {
         sendUnchokeCalled = true

@@ -43,14 +43,22 @@ class TorrentServer: NSObject, GCDAsyncSocketDelegate {
     }
     
     func socket(_ sock: GCDAsyncSocket, didAcceptNewSocket newSocket: GCDAsyncSocket) {
-        guard let delegate = self.delegate else { return }
-        let peerInfo = TorrentPeerInfo(ip: newSocket.connectedHost!, port: newSocket.connectedPort, peerId: nil)
+        guard let delegate = self.delegate, let host = newSocket.connectedHost else {
+            newSocket.disconnect()
+            return
+        }
+        let peerInfo = TorrentPeerInfo(ip: host, port: newSocket.connectedPort, peerId: nil)
         let tcpConnection = TCPConnection(socket: newSocket)
         let communicator = TorrentPeerCommunicator(peerInfo: peerInfo, infoHash: infoHash, tcpConnection: tcpConnection)
         let currentProgress = delegate.currentProgress(for: self)
         let peer = TorrentPeer(peerInfo: peerInfo, bitFieldSize: currentProgress.size, communicator: communicator)
-        peer.enableLogging = true
-        try! peer.connect(withHandshakeData: (clientId: clientId, bitField: currentProgress))
+        do {
+            try peer.connect(withHandshakeData: (clientId: clientId, bitField: currentProgress))
+        } catch {
+            print("Couldn't set up connection to incoming peer \(host): \(error)")
+            newSocket.disconnect()
+            return
+        }
         delegate.torrentServer(self, connectedToPeer: peer)
     }
 }

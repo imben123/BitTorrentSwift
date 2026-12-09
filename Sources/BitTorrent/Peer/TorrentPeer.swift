@@ -126,9 +126,16 @@ class TorrentPeer {
         
         currentlySendingBlock = true
         communicator.sendPiece(fromPieceAtIndex: block.piece, begin: block.begin, block: block.data) { [weak self] in
+            self?.uploadSpeedTracker.increase(by: block.data.count)
             self?.currentlySendingBlock = false
             self?.sendNextBlock()
         }
+    }
+    
+    /// Tells the peer we now have a piece, unless it already has it.
+    func sendHave(pieceAtIndex index: Int) {
+        guard connected, sentHandshake, !currentProgress.isSet(at: index) else { return }
+        communicator.sendHavePiece(at: index)
     }
     
     private func appendBlockRequest(_ blockRequest: TorrentBlockRequest) {

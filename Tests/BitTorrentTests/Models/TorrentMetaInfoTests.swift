@@ -338,4 +338,13 @@ class TorrentMetaInfoTests: XCTestCase {
         metaInfoDictionary = metaInfoDictionaryWithInfoDictionary(infoDictionary)
         XCTAssertNil(TorrentMetaInfo(data: metaInfoDictionary))
     }
+    
+    func test_invalidDataReturnsNil() {
+        XCTAssertNil(TorrentMetaInfo(data: Data([1, 2, 3])))
+        XCTAssertNil(TorrentMetaInfo(data: Data()))
+    }
+    
+    func test_missingNamedTorrentReturnsNil() {
+        XCTAssertNil(TorrentMetaInfo(named: "DoesNotExist"))
+    }
 }

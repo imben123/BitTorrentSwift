@@ -35,6 +35,11 @@ class TorrentPeerFake: TorrentPeer {
     override var numberOfPiecesDownloading: Int {
         return testNumberOfPiecesDownloading
     }
+    
+    var sentHaveIndexes: [Int] = []
+    override func sendHave(pieceAtIndex index: Int) {
+        sentHaveIndexes.append(index)
+    }
 }
 
 class TorrentPeerManagerDelegateStub: TorrentPeerManagerDelegate {
@@ -48,12 +53,14 @@ class TorrentPeerManagerDelegateStub: TorrentPeerManagerDelegate {
     
     
     var downloadedPieceAtIndexCalled = false
+    var downloadedPieceAtIndexResult = true
     var downloadedPieceAtIndexParameters: (sender: TorrentPeerManager, pieceIndex: Int, piece: Data)?
     func torrentPeerManager(_ sender: TorrentPeerManager,
                             downloadedPieceAtIndex pieceIndex: Int,
-                            piece: Data) {
+                            piece: Data) -> Bool {
         downloadedPieceAtIndexCalled = true
         downloadedPieceAtIndexParameters = (sender, pieceIndex, piece)
+        return downloadedPieceAtIndexResult
     }
     
     var failedToGetPieceAtIndexCalled = false
@@ -368,5 +375,51 @@ class TorrentPeerManagerTests: XCTestCase {
             XCTAssert(parameters.sender === sut)
             XCTAssertEqual(parameters.index, 123)
         }
+    }
+    
+    // MARK: - Have messages
+    
+    func test_haveSentToAllPeersWhenPieceAccepted() {
+        
+        // Given
+        sut.addPeers(withInfo: [
+            TorrentPeerInfo(ip: "127.0.0.1", port: 1, peerId: nil),
+            TorrentPeerInfo(ip: "127.0.0.1", port: 2, peerId: nil),
+            ])
+        delegate.downloadedPieceAtIndexResult = true
+        
+        // When
+        sut.peer(peers[0], gotPieceAtIndex: 4, piece: Data([1, 2, 3]))
+        
+        // Then
+        XCTAssertEqual(peers[0].sentHaveIndexes, [4])
+        XCTAssertEqual(peers[1].sentHaveIndexes, [4])
+    }
+    
+    func test_haveNotSentWhenPieceRejected() {
+        
+        // Given
+        sut.addPeers(withInfo: [TorrentPeerInfo(ip: "127.0.0.1", port: 1, peerId: nil)])
+        delegate.downloadedPieceAtIndexResult = false
+        
+        // When
+        sut.peer(peers[0], gotPieceAtIndex: 4, piece: Data([1, 2, 3]))
+        
+        // Then
+        XCTAssertEqual(peers[0].sentHaveIndexes, [])
+    }
+    
+    func test_peerAskedForAnotherPieceEvenWhenPieceRejected() {
+        
+        // Given
+        sut.addPeers(withInfo: [TorrentPeerInfo(ip: "127.0.0.1", port: 1, peerId: nil)])
+        delegate.downloadedPieceAtIndexResult = false
+        delegate.nextPieceFromAvailableResult = pieceRequest
+        
+        // When
+        sut.peer(peers[0], gotPieceAtIndex: 4, piece: Data([1, 2, 3]))
+        
+        // Then
+        XCTAssert(peers[0].downloadPieceCalled)
     }
 }

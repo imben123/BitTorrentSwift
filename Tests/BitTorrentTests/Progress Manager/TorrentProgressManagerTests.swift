@@ -85,7 +85,7 @@ class TorrentProgressManagerTests: XCTestCase {
     func test_downloadedPieceIsNotReturned() {
         _ = sut.getNextPieceToDownload(from: completeBitField)
         
-        let data = Data(repeating: 1, count: metaInfo.info.length)
+        let data = finalData
         sut.setDownloadedPiece(data, pieceIndex: 0)
         
         let result = sut.getNextPieceToDownload(from: completeBitField)
@@ -102,7 +102,7 @@ class TorrentProgressManagerTests: XCTestCase {
     func test_downloadedPieceIsSavedToFile() {
         _ = sut.getNextPieceToDownload(from: completeBitField)
         
-        let data = Data(repeating: 1, count: metaInfo.info.length)
+        let data = finalData
         sut.setDownloadedPiece(data, pieceIndex: 0)
         
         XCTAssertEqual(fileHandle.data, data)
@@ -112,5 +112,71 @@ class TorrentProgressManagerTests: XCTestCase {
         let emptyBitField = BitField(size: 1)
         let result = sut.getNextPieceToDownload(from: emptyBitField)
         XCTAssertNil(result)
+    }
+    
+    // MARK: - Piece verification
+    
+    func test_validPieceIsAcceptedAndSaved() {
+        
+        // Given
+        _ = sut.getNextPieceToDownload(from: completeBitField)
+        
+        // When
+        let accepted = sut.setDownloadedPiece(finalData, pieceIndex: 0)
+        
+        // Then
+        XCTAssert(accepted)
+        XCTAssert(sut.progress.hasPiece(0))
+        XCTAssertEqual(fileHandle.data, finalData)
+    }
+    
+    func test_corruptPieceIsRejectedAndNotSaved() {
+        
+        // Given
+        _ = sut.getNextPieceToDownload(from: completeBitField)
+        var corruptData = finalData
+        corruptData[corruptData.startIndex] ^= 0xFF
+        
+        // When
+        let accepted = sut.setDownloadedPiece(corruptData, pieceIndex: 0)
+        
+        // Then
+        XCTAssertFalse(accepted)
+        XCTAssertFalse(sut.progress.hasPiece(0))
+        XCTAssertEqual(fileHandle.data, Data(repeating: 0, count: metaInfo.info.length))
+    }
+    
+    func test_corruptPieceCanBeDownloadedAgain() {
+        
+        // Given
+        _ = sut.getNextPieceToDownload(from: completeBitField)
+        sut.setDownloadedPiece(Data([1, 2, 3]), pieceIndex: 0)
+        
+        // When
+        let result = sut.getNextPieceToDownload(from: completeBitField)
+        
+        // Then
+        XCTAssertEqual(result?.pieceIndex, 0)
+    }
+    
+    func test_pieceWithInvalidIndexIsRejected() {
+        XCTAssertFalse(sut.setDownloadedPiece(finalData, pieceIndex: 99))
+        XCTAssertFalse(sut.setDownloadedPiece(finalData, pieceIndex: -1))
+    }
+    
+    // MARK: - Byte counts
+    
+    func test_byteCountsUseActualPieceLengths() {
+        
+        // The test torrent's only piece is shorter than the piece length
+        XCTAssertLessThan(metaInfo.info.length, metaInfo.info.pieceLength)
+        XCTAssertEqual(sut.numberOfBytesDownloaded, 0)
+        XCTAssertEqual(sut.numberOfBytesRemaining, metaInfo.info.length)
+        
+        _ = sut.getNextPieceToDownload(from: completeBitField)
+        sut.setDownloadedPiece(finalData, pieceIndex: 0)
+        
+        XCTAssertEqual(sut.numberOfBytesDownloaded, metaInfo.info.length)
+        XCTAssertEqual(sut.numberOfBytesRemaining, 0)
     }
 }

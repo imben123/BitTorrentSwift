@@ -39,9 +39,11 @@ class TorrentProgressManagerStub: TorrentProgressManager {
     
     var setDownloadedPieceCalled = false
     var setDownloadedPieceParameters: (piece: Data, pieceIndex: Int)?
-    override func setDownloadedPiece(_ piece: Data, pieceIndex: Int) {
+    var setDownloadedPieceResult = true
+    override func setDownloadedPiece(_ piece: Data, pieceIndex: Int) -> Bool {
         setDownloadedPieceCalled = true
         setDownloadedPieceParameters = (piece, pieceIndex)
+        return setDownloadedPieceResult
     }
     
     var setLostPieceCalled = false
@@ -80,7 +82,15 @@ class TorrentPeerManagerStub: TorrentPeerManager {
     override func addPeer(_ peer: TorrentPeer) {
         addPeerCalled = true
         addPeerParameter = peer
-    }
+    }    
+    var testNumberOfConnectedPeers = 0
+    override var numberOfConnectedPeers: Int { return testNumberOfConnectedPeers }
+    
+    var testNumberOfConnectedSeeds = 0
+    override var numberOfConnectedSeeds: Int { return testNumberOfConnectedSeeds }
+    
+    var testNumberOfBytesUploaded = 0
+    override var numberOfBytesUploaded: Int { return testNumberOfBytesUploaded }
 }
 
 class TorrentTrackerManagerStub: TorrentTrackerManager {

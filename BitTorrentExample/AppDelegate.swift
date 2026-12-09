@@ -19,7 +19,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let pathRoot = documents.appendingPathComponent("Torrent Downloads").path
         print(pathRoot)
-        return TorrentClient(metaInfo: metaInfo, rootDirectory: pathRoot)
+        do {
+            return try TorrentClient(metaInfo: metaInfo, rootDirectory: pathRoot)
+        } catch {
+            fatalError("Couldn't set up the download directory: \(error)")
+        }
     }()
     
     func application(_ application: UIApplication,

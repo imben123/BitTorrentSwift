@@ -17,16 +17,34 @@ public protocol NetworkSpeedTrackable {
 public struct NetworkSpeedTracker: NetworkSpeedTrackable {
     public var totalNumberOfBytes: Int = 0
     
-    // TODO: limit number of dataPoints stored
+    /// How much history is kept. Queries over longer periods are approximate.
+    static let maximumHistory: TimeInterval = 60
+    
+    // Newest first
     private var dataPoints: [NetworkSpeedDataPoint] = [NetworkSpeedDataPoint(0)]
     
-    mutating func increase(by bytes: Int) {
+    mutating func increase(by bytes: Int, at date: Date = Date()) {
         totalNumberOfBytes += bytes
-        addDataPoint(NetworkSpeedDataPoint(totalNumberOfBytes))
+        addDataPoint(NetworkSpeedDataPoint(totalNumberOfBytes, dateRecorded: date))
     }
     
     private mutating func addDataPoint(_ dataPoint: NetworkSpeedDataPoint) {
-        dataPoints = [dataPoint] + dataPoints
+        dataPoints.insert(dataPoint, at: 0)
+        removeExpiredDataPoints(before: dataPoint.dateRecorded.addingTimeInterval(-NetworkSpeedTracker.maximumHistory))
+    }
+    
+    /// Drops data points older than `cutoff`, keeping the newest of them so that
+    /// queries reaching back to `cutoff` stay exact.
+    private mutating func removeExpiredDataPoints(before cutoff: Date) {
+        guard let firstExpiredIndex = dataPoints.firstIndex(where: { $0.dateRecorded < cutoff }) else { return }
+        let numberToKeep = firstExpiredIndex + 1
+        if dataPoints.count > numberToKeep {
+            dataPoints.removeLast(dataPoints.count - numberToKeep)
+        }
+    }
+    
+    var numberOfDataPoints: Int {
+        return dataPoints.count
     }
     
     public func numberOfBytesDownloaded(since date: Date) -> Int {

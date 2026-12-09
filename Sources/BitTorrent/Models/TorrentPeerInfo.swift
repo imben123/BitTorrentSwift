@@ -40,11 +40,8 @@ struct TorrentPeerInfo {
             let ip2 = Int(data.correctingIndicies[i*6 + 1])
             let ip3 = Int(data.correctingIndicies[i*6 + 2])
             let ip4 = Int(data.correctingIndicies[i*6 + 3])
-            let portBytes = [data.correctingIndicies[i*6 + 5], data.correctingIndicies[i*6 + 4]]
-            
-            let port = UnsafePointer(portBytes).withMemoryRebound(to: UInt16.self, capacity: 1) {
-                $0.pointee
-            }
+            // Port is big-endian (network byte order)
+            let port = UInt16(data.correctingIndicies[i*6 + 4]) << 8 | UInt16(data.correctingIndicies[i*6 + 5])
             
             let peer = TorrentPeerInfo(ip: "\(ip1).\(ip2).\(ip3).\(ip4)", port: port, peerId: nil)
             result.append(peer)

@@ -10,9 +10,10 @@ import Foundation
 
 protocol TorrentPeerManagerDelegate: AnyObject {
     
+    /// - returns: `true` if the piece was valid and stored.
     func torrentPeerManager(_ sender: TorrentPeerManager,
                             downloadedPieceAtIndex pieceIndex: Int,
-                            piece: Data)
+                            piece: Data) -> Bool
     
     func torrentPeerManager(_ sender: TorrentPeerManager, failedToGetPieceAtIndex index: Int)
     
@@ -55,6 +56,12 @@ class TorrentPeerManager {
     }
     
     private(set) var downloadSpeedTracker: NetworkSpeedTrackable!
+    private(set) var uploadSpeedTracker: NetworkSpeedTrackable!
+    
+    private var numberOfBytesUploadedToLostPeers = 0
+    var numberOfBytesUploaded: Int {
+        return numberOfBytesUploadedToLostPeers + uploadSpeedTracker.totalNumberOfBytes
+    }
     
     init(clientId: Data, infoHash: Data, bitFieldSize: Int) {
         self.clientId = clientId
@@ -62,6 +69,9 @@ class TorrentPeerManager {
         self.bitFieldSize = bitFieldSize
         self.downloadSpeedTracker = CombinedNetworkSpeedTracker { [unowned self] in
             return self.peers.map { $0.downloadSpeedTracker }
+        }
+        self.uploadSpeedTracker = CombinedNetworkSpeedTracker { [unowned self] in
+            return self.peers.map { $0.uploadSpeedTracker }
         }
     }
     
@@ -80,6 +90,7 @@ class TorrentPeerManager {
     
     func addPeer(_ peer: TorrentPeer) {
         peer.delegate = self
+        peer.enableLogging = enableLogging
         peers.append(peer)
     }
     
@@ -126,14 +137,21 @@ extension TorrentPeerManager: TorrentPeerDelegate {
     func peerLost(_ sender: TorrentPeer) {
         guard let index = peers.index(where: { $0 === sender }) else { return }
         peers.remove(at: index)
+        numberOfBytesUploadedToLostPeers += sender.uploadSpeedTracker.totalNumberOfBytes
         connectToPeersIfNeeded(peers: disconnectedPeers)
         if enableLogging { print("Lost Peer: \(sender.peerInfo.ip):\(sender.peerInfo.port)")}
     }
     
     func peer(_ sender: TorrentPeer, gotPieceAtIndex index: Int, piece: Data) {
-        delegate?.torrentPeerManager(self, downloadedPieceAtIndex: index, piece: piece)
+        let accepted = delegate?.torrentPeerManager(self, downloadedPieceAtIndex: index, piece: piece) ?? false
+        if accepted {
+            for peer in peers {
+                peer.sendHave(pieceAtIndex: index)
+            }
+        } else if enableLogging {
+            print("Discarded piece \(index) from \(sender.peerInfo.ip): hash didn't match")
+        }
         requestNextPiece(from: sender)
-        // TODO: send have to peers
     }
     
     func peer(_ sender: TorrentPeer, failedToGetPieceAtIndex index: Int) {

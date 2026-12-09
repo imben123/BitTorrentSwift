@@ -52,4 +52,25 @@ class NetworkSpeedTrackerTests: XCTestCase {
         let timePeriod: TimeInterval = 0.002
         XCTAssertEqual(sut.numberOfBytesDownloaded(over: timePeriod), 15)
     }
+    
+    func test_oldDataPointsAreDiscarded() {
+        var sut = NetworkSpeedTracker()
+        let start = Date()
+        for second in 0..<1000 {
+            sut.increase(by: 1, at: start.addingTimeInterval(TimeInterval(second)))
+        }
+        XCTAssertLessThanOrEqual(sut.numberOfDataPoints, Int(NetworkSpeedTracker.maximumHistory) + 2)
+        XCTAssertEqual(sut.totalNumberOfBytes, 1000)
+    }
+    
+    func test_queriesWithinHistoryStayExactAfterDiscarding() {
+        var sut = NetworkSpeedTracker()
+        let start = Date()
+        for second in 0..<1000 {
+            sut.increase(by: 1, at: start.addingTimeInterval(TimeInterval(second)))
+        }
+        // Points at 990...999 were recorded after this date
+        let since = start.addingTimeInterval(989.5)
+        XCTAssertEqual(sut.numberOfBytesDownloaded(since: since), 10)
+    }
 }

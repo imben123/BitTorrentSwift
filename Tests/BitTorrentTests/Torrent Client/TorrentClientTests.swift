@@ -48,7 +48,7 @@ class TorrentClientTests: XCTestCase {
     }
     
     func test_dependanciesCreated() {
-        let sut = TorrentClient(metaInfo: metaInfo, rootDirectory: pathRoot)
+        let sut = try! TorrentClient(metaInfo: metaInfo, rootDirectory: pathRoot)
         
         XCTAssertEqual(sut.metaInfo.infoHash, metaInfo.infoHash)
         XCTAssert(sut.torrentServer.delegate === sut)
@@ -75,7 +75,7 @@ class TorrentClientTests: XCTestCase {
         
         progressManager.testProgress.setCurrentlyDownloading(piece: 0)
         progressManager.testProgress.finishedDownloading(piece: 0)
-        sut.torrentPeerManager(peerManager, downloadedPieceAtIndex: 0, piece: finalData)
+        _ = sut.torrentPeerManager(peerManager, downloadedPieceAtIndex: 0, piece: finalData)
         XCTAssertEqual(sut.status, .completed)
     }
     
@@ -101,28 +101,67 @@ class TorrentClientTests: XCTestCase {
         }
     }
     
-    func test_announceInfoComesFromProgress() {
+    func test_announceInfoBeforeDownloading() {
         
         // Given
-        let pieceLength = metaInfo.info.pieceLength
+        progressManager.testProgress = TorrentProgress(size: 1)
         
-        var progress = TorrentProgress(size: 5)
+        // When
+        let result = sut.torrentTrackerManagerAnnonuceInfo(trackerManager)
         
+        // Then
+        XCTAssertEqual(result.numberOfBytesDownloaded, 0)
+        XCTAssertEqual(result.numberOfBytesRemaining, metaInfo.info.length)
+        XCTAssertEqual(result.numberOfBytesUploaded, 0)
+    }
+    
+    func test_announceInfoUsesActualBytesDownloaded() {
+        
+        // Given the only piece, which is shorter than the piece length, is downloaded
+        var progress = TorrentProgress(size: 1)
         progress.setCurrentlyDownloading(piece: 0)
         progress.finishedDownloading(piece: 0)
-        
-        progress.setCurrentlyDownloading(piece: 1)
-        progress.finishedDownloading(piece: 1)
-        
         progressManager.testProgress = progress
         
         // When
         let result = sut.torrentTrackerManagerAnnonuceInfo(trackerManager)
         
         // Then
-        XCTAssertEqual(result.numberOfBytesDownloaded, pieceLength*2)
-        XCTAssertEqual(result.numberOfBytesRemaining, pieceLength*3)
-        XCTAssertEqual(result.numberOfBytesUploaded, 0)
+        XCTAssertEqual(result.numberOfBytesDownloaded, metaInfo.info.length)
+        XCTAssertEqual(result.numberOfBytesRemaining, 0)
+    }
+    
+    func test_announceInfoIncludesBytesUploaded() {
+        
+        // Given
+        peerManager.testNumberOfBytesUploaded = 1234
+        
+        // When
+        let result = sut.torrentTrackerManagerAnnonuceInfo(trackerManager)
+        
+        // Then
+        XCTAssertEqual(result.numberOfBytesUploaded, 1234)
+    }
+    
+    func test_numberOfConnectedSeedsComesFromPeerManager() {
+        peerManager.testNumberOfConnectedPeers = 5
+        peerManager.testNumberOfConnectedSeeds = 2
+        XCTAssertEqual(sut.numberOfConnectedPeers, 5)
+        XCTAssertEqual(sut.numberOfConnectedSeeds, 2)
+    }
+    
+    func test_rejectedPieceIsReportedToPeerManagerAndDoesNotComplete() {
+        
+        // Given
+        sut.start()
+        progressManager.setDownloadedPieceResult = false
+        
+        // When
+        let accepted = sut.torrentPeerManager(peerManager, downloadedPieceAtIndex: 0, piece: Data([1, 2, 3]))
+        
+        // Then
+        XCTAssertFalse(accepted)
+        XCTAssertEqual(sut.status, .started)
     }
     
     func test_bitFieldForHandshakeComesFromProgress() {
@@ -147,7 +186,7 @@ class TorrentClientTests: XCTestCase {
     
     func test_progressNotifiedOnDownloadedPiece() {
         
-        sut.torrentPeerManager(peerManager, downloadedPieceAtIndex: 123, piece: finalData)
+        _ = sut.torrentPeerManager(peerManager, downloadedPieceAtIndex: 123, piece: finalData)
         
         XCTAssert(progressManager.setDownloadedPieceCalled)
         if let setDownloadedPieceParameters = progressManager.setDownloadedPieceParameters {

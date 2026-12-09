@@ -72,20 +72,21 @@ enum TorrentInfoRowData: Int {
             return bytesToString(speed / Int(speedSampleSize)) + "/s"
             
         case .uploadSpeed:
-            return "????"
+            let speed = client.uploadSpeedTracker.numberOfBytesDownloaded(over: speedSampleSize)
+            return bytesToString(speed / Int(speedSampleSize)) + "/s"
             
         case .eta:
             let speed = client.downloadSpeedTracker.numberOfBytesDownloaded(over: etaSampleSize)
             let speedPerSecond = Double(speed) / etaSampleSize
             guard speed > 0 else { return "∞" }
             
-            let remaining = client.progress.remaining * client.metaInfo.info.pieceLength
+            let remaining = client.numberOfBytesRemaining
             guard remaining > 0 else { return "n/a" }
             
             return (Double(remaining) / speedPerSecond).stringTime
             
         case .uploaded:
-            return "????"
+            return bytesToString(client.numberOfBytesUploaded)
         }
     }
 }

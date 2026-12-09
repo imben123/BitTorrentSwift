@@ -10,6 +10,7 @@ import Foundation
 
 enum TorrentFileManagerError: Error {
     case couldNotCreateFile
+    case couldNotOpenFile(path: String)
 }
 
 public class TorrentFileManager {
@@ -19,8 +20,8 @@ public class TorrentFileManager {
     
     fileprivate let fileHandle: FileHandleProtocol
     
-    convenience init(metaInfo: TorrentMetaInfo, rootDirectory: String) {
-        let fileHandles = TorrentFileManager.createFileHandles(for: metaInfo, in: rootDirectory)
+    convenience init(metaInfo: TorrentMetaInfo, rootDirectory: String) throws {
+        let fileHandles = try TorrentFileManager.createFileHandles(for: metaInfo, in: rootDirectory)
         self.init(metaInfo: metaInfo, rootDirectory: rootDirectory, fileHandles: fileHandles)
     }
     
@@ -30,11 +31,13 @@ public class TorrentFileManager {
         self.fileHandle = MultiFileHandle(fileHandles: fileHandles)
     }
     
-    private static func createFileHandles(for metaInfo: TorrentMetaInfo, in rootDirectory: String) -> [FileHandle] {
+    private static func createFileHandles(for metaInfo: TorrentMetaInfo, in rootDirectory: String) throws -> [FileHandle] {
         var result: [FileHandle] = []
         for fileInfo in metaInfo.info.files {
             let fullPath = rootDirectory + "/" + fileInfo.path
-            let fileHandle = FileHandle(forUpdatingAtPath: fullPath)!
+            guard let fileHandle = FileHandle(forUpdatingAtPath: fullPath) else {
+                throw TorrentFileManagerError.couldNotOpenFile(path: fullPath)
+            }
             result.append(fileHandle)
         }
         return result
@@ -110,10 +113,12 @@ extension TorrentFileManager {
             throw TorrentFileManagerError.couldNotCreateFile
         }
         
-        let fileDescriptor: CInt = open(path, O_WRONLY, 0644) // open file for writing
-        lseek(fileDescriptor, off_t(length - 1), SEEK_SET) // seek to the last byte ...
-        write(fileDescriptor, UnsafeRawPointer([0]), 1) // ... and write a 0 to it
-        close(fileDescriptor) // Now we have a file of the correct size we close it
+        // Extend the empty file to its full size (sparse, so this is cheap)
+        guard let fileHandle = FileHandle(forWritingAtPath: path) else {
+            throw TorrentFileManagerError.couldNotOpenFile(path: path)
+        }
+        defer { try? fileHandle.close() }
+        try fileHandle.truncate(atOffset: UInt64(length))
     }
 }
 
